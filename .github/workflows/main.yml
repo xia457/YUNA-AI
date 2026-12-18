@@ -1,36 +1,65 @@
 name: Build YUNA APK
+
 on:
   workflow_dispatch:
   push:
     branches: [main]
+
 permissions:
   contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install ImageMagick
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
       - name: Unpack project
         run: |
-          mkdir /tmp/proj
+          mkdir -p /tmp/proj
           unzip -q yuna_apk.zip -d /tmp/proj
-          BIG=$(ls -S $GITHUB_WORKSPACE/*.png | head -1)
-          SMALL=$(ls -S $GITHUB_WORKSPACE/*.png | tail -1)
-          cp "$BIG" /tmp/proj/app/src/main/assets/YUNA.png
+
+          mkdir -p /tmp/proj/app/src/main/assets
           mkdir -p /tmp/proj/app/src/main/res/mipmap-xxhdpi
-          convert "$SMALL" -resize 192x192^ -gravity center -extent 192x192 /tmp/proj/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+
+          BIG=$(ls -S "$GITHUB_WORKSPACE"/*.png | head -1)
+          SMALL=$(ls -S "$GITHUB_WORKSPACE"/*.png | tail -1)
+
+          cp "$BIG" /tmp/proj/app/src/main/assets/YUNA.png
+
+          convert "$SMALL" \
+            -resize '192x192^' \
+            -gravity center \
+            -extent 192x192 \
+            /tmp/proj/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+
       - name: Build APK
-        run: cd /tmp/proj && gradle --no-daemon assembleDebug
+        run: |
+          cd /tmp/proj
+          gradle --no-daemon assembleDebug
+
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp /tmp/proj/app/build/outputs/apk/debug/app-debug.apk YUNA-AI.apk
-          gh release create "build-${{ github.run_number }}" YUNA-AI.apk --title "YUNA AI build ${{ github.run_number }}" --notes "Install YUNA-AI.apk"
+
+          gh release create "build-${{ github.run_number }}" \
+            YUNA-AI.apk \
+            --title "YUNA AI build ${{ github.run_number }}" \
+            --notes "Install YUNA-AI.apk"
